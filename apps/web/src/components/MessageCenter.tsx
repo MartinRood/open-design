@@ -64,7 +64,12 @@ interface Props {
 
 type SyncState = 'loading' | 'ready' | 'error';
 
-export function MessageCenter({
+export function MessageCenter(_props: Props) {
+  // Local-only (tim branch): disable remote announcement polling and message center.
+  return null;
+}
+
+function _unusedMessageCenter({
   workspaceId,
   hideTrigger = false,
   returnFocusRef,

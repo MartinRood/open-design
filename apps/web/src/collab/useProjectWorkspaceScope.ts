@@ -354,37 +354,36 @@ async function fetchProjectWorkspaceScope(
  * selected in another part of the UI.
  */
 export async function resolveProjectWorkspaceContext(
-  projectId: string,
-  workspaceContext: WorkspaceCollabContext | null = null,
-  persistedProjectWorkspaceId?: string | null,
+  _projectId: string,
+  _workspaceContext: WorkspaceCollabContext | null = null,
+  _persistedProjectWorkspaceId?: string | null,
 ): Promise<WorkspaceCollabContext | null> {
-  const boundWorkspaceId =
-    typeof persistedProjectWorkspaceId === 'string'
-      ? persistedProjectWorkspaceId.trim()
-      : '';
-  if (
-    boundWorkspaceId
-    && workspaceContext?.workspaceId !== boundWorkspaceId
-  ) {
-    return null;
-  }
-  const controller = new AbortController();
-  const scope = await fetchProjectWorkspaceScope(projectId, controller.signal, {
-    fresh: true,
-    workspaceAuthority:
-      boundWorkspaceId && workspaceContext?.workspaceId === boundWorkspaceId
-        ? projectWorkspaceAuthority(workspaceContext)
-        : null,
-    workspaceIdentityKey: workspaceIdentityCacheKey(workspaceContext),
-  });
-  return projectWorkspaceContext(scope);
+  // Local-only (tim branch): projects operate locally without remote workspace scope.
+  return null;
 }
 
 /**
  * Project detail scope is pinned by the daemon's workspace_projects row, not
  * by whichever workspace happens to be active in the navigation rail.
  */
+const LOCAL_ONLY_PROJECT_WORKSPACE_SCOPE_STATE: ProjectWorkspaceScopeState = {
+  loading: false,
+  scope: null,
+  failure: 'unsupported',
+};
+
 export function useProjectWorkspaceScope(
+  _projectId: string,
+  _callerWorkspaceContext: WorkspaceCollabContext | null = null,
+  _persistedProjectWorkspaceId?: string | null,
+  _initialScope?: ProjectWorkspaceScope | null,
+  _enabled = true,
+): ProjectWorkspaceScopeState {
+  // Local-only (tim branch): disable remote project workspace scope checks.
+  return LOCAL_ONLY_PROJECT_WORKSPACE_SCOPE_STATE;
+}
+
+function _unusedUseProjectWorkspaceScope(
   projectId: string,
   callerWorkspaceContext: WorkspaceCollabContext | null = null,
   persistedProjectWorkspaceId?: string | null,

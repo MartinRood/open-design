@@ -1404,32 +1404,14 @@ export function readVelaLoginStatus(
   );
 }
 
-export async function fetchVelaLoginStatus(options: { refresh?: boolean } = {}): Promise<VelaLoginStatus | null> {
-  try {
-    const read = await readVelaLoginStatus(options);
-    if (!read.ok) return null;
-    const status = read.body as VelaLoginStatus;
-    // Every AMR status read refreshes the runtime console origin, so the console
-    // links stay correct no matter which surface (login pill, model switcher,
-    // avatar menu, low-balance dialog) triggered the fetch. Doing it here rather
-    // than in each caller is what keeps the origin out of web source: no caller
-    // needs to know the hostname of the environment it is pointed at.
-    setRuntimeAmrConsoleOrigin(status.consoleOrigin);
-    return status;
-  } catch {
-    return null;
-  }
+export async function fetchVelaLoginStatus(_options: { refresh?: boolean } = {}): Promise<VelaLoginStatus | null> {
+  // Local-only (tim branch): disable all remote Vela/AMR account status checks.
+  return null;
 }
 
-export async function fetchAmrWalletSnapshot(options: { refresh?: boolean } = {}): Promise<AmrWalletSnapshot | null> {
-  try {
-    const query = options.refresh ? '?refresh=1' : '';
-    const resp = await fetch(`/api/integrations/vela/wallet${query}`, { cache: 'no-store' });
-    if (!resp.ok) return null;
-    return (await resp.json()) as AmrWalletSnapshot;
-  } catch {
-    return null;
-  }
+export async function fetchAmrWalletSnapshot(_options: { refresh?: boolean } = {}): Promise<AmrWalletSnapshot | null> {
+  // Local-only (tim branch): disable remote wallet queries.
+  return null;
 }
 
 export async function fetchAmrModels(

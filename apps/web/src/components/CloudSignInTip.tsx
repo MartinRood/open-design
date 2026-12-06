@@ -55,38 +55,11 @@ export function resetCloudSignInTipDismissal(): void {
  * via `VisuallyHidden` — sighted users read the shimmer itself as the status.
  */
 export function RailAccountSyncTip() {
-  const { t } = useI18n();
-  return (
-    <div
-      className="entry-rail-account-skeleton"
-      role="status"
-      aria-live="polite"
-      data-testid="entry-rail-account-sync-tip"
-    >
-      <span className="entry-rail-account-skeleton__avatar" aria-hidden />
-      <span className="entry-rail-account-skeleton__name" aria-hidden />
-      <VisuallyHidden>
-        {t('entry.cloudCalloutTitle')} {t('common.loading')}
-      </VisuallyHidden>
-    </div>
-  );
+  return null;
 }
 
 export function RailAccountRecoveryTip() {
-  const { t } = useI18n();
-  return (
-    <div
-      className="entry-rail-account-recovery"
-      role="status"
-      aria-live="polite"
-      data-testid="entry-rail-account-recovery-tip"
-    >
-      <span className="entry-rail-account-recovery__spinner" aria-hidden />
-      <span className="entry-rail-account-recovery__text">
-        {t('entry.cloudRecovering')}
-      </span>
-    </div>
-  );
+  return null;
 }
 
 // How long a sign-in waits for the browser before offering to reopen it.
@@ -100,7 +73,12 @@ const ACTIVATION_HINT_DELAY_MS = 5000;
  * link fallback — and on success every workspace surface is nudged to
  * re-read, which swaps the rail to the signed-in form (unmounting the card).
  */
-export function CloudSignInTip({ sharePrompt = false, className, onLoginSuccess, actionLabel }: { sharePrompt?: boolean; className?: string; onLoginSuccess?: () => void; actionLabel?: string } = {}) {
+export function CloudSignInTip(_props: { sharePrompt?: boolean; className?: string; onLoginSuccess?: () => void; actionLabel?: string } = {}) {
+  // Local-only (tim branch): hide cloud sign-in prompt.
+  return null;
+}
+
+function _unusedCloudSignInTip({ sharePrompt = false, className, onLoginSuccess, actionLabel }: { sharePrompt?: boolean; className?: string; onLoginSuccess?: () => void; actionLabel?: string } = {}) {
   const { t } = useI18n();
   // Login flow extracted to `useCloudSignIn` (2026 refactor: item 1/OD-2) so
   // `ShareSignInButton` can drive the same flow through a real button; this

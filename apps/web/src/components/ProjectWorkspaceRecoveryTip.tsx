@@ -7,9 +7,6 @@ import styles from './ProjectWorkspaceRecoveryTip.module.css';
  * existing recovery language and status semantics.
  */
 export function ProjectWorkspaceRecoveryTip() {
-  return (
-    <div className={styles.root} data-testid="project-workspace-recovery-tip">
-      <RailAccountRecoveryTip />
-    </div>
-  );
+  // Local-only (tim branch): never render remote workspace recovery banner.
+  return null;
 }

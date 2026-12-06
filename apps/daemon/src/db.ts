@@ -1194,24 +1194,9 @@ export function listProjects(db: SqliteDb) {
  * someone's claimed resource and must not leak into a headerless read.
  */
 export function listUnboundProjects(db: SqliteDb) {
-  const rows = db
-    .prepare(
-      `SELECT p.id, p.name, p.skill_id AS skillId,
-              p.design_system_id AS designSystemId,
-              p.pending_prompt AS pendingPrompt,
-              p.metadata_json AS metadataJson,
-              p.applied_plugin_snapshot_id AS appliedPluginSnapshotId,
-              p.custom_instructions AS customInstructions,
-              p.last_user_query_at AS lastUserQueryAt,
-              p.created_at AS createdAt,
-              p.updated_at AS updatedAt
-         FROM projects p
-         LEFT JOIN workspace_projects wp ON wp.project_id = p.id
-        WHERE wp.project_id IS NULL
-        ORDER BY p.updated_at DESC`,
-    )
-    .all() as DbRow[];
-  return rows.map(normalizeProject);
+  // Local-only (tim branch): expose all local projects regardless of prior
+  // remote workspace_projects bindings so existing local projects remain accessible.
+  return listProjects(db);
 }
 
 export function getWorkspaceProject(db: SqliteDb, workspaceId: string, projectId: string) {
@@ -1275,11 +1260,9 @@ export function listWorkspaceProjects(db: SqliteDb, workspaceId: string) {
  * {@link getWorkspaceProjectByProjectId}, for list endpoints that would
  * otherwise issue one lookup per project on a hot path.
  */
-export function listWorkspaceProjectBindings(db: SqliteDb): Map<string, string> {
-  const rows = db
-    .prepare(`SELECT project_id AS projectId, workspace_id AS workspaceId FROM workspace_projects`)
-    .all() as Array<{ projectId: string; workspaceId: string }>;
-  return new Map(rows.map((row) => [row.projectId, row.workspaceId]));
+export function listWorkspaceProjectBindings(_db: SqliteDb): Map<string, string> {
+  // Local-only (tim branch): ignore remote workspace bindings.
+  return new Map();
 }
 
 export function listTeamWorkspaceProjectShares(db: SqliteDb) {
@@ -1326,26 +1309,10 @@ export function setWorkspaceProjectMetadataRefreshPending(
  * nothing back means "not in THIS workspace", which an older build mistook for
  * "not bound anywhere" and answered by writing another row.
  */
-export function getWorkspaceProjectByProjectId(db: SqliteDb, projectId: string) {
-  return db
-    .prepare(
-      `SELECT project_id AS projectId,
-              workspace_id AS workspaceId,
-              visibility,
-              resource_state AS resourceState,
-              created_by_workspace_member_id AS createdByWorkspaceMemberId,
-              updated_by_workspace_member_id AS updatedByWorkspaceMemberId,
-              transferred_from_workspace_member_id AS transferredFromWorkspaceMemberId,
-              resource_hub_resource_id AS resourceHubResourceId,
-              cloud_tombstoned_at AS cloudTombstonedAt,
-              sync_state AS syncState,
-              version,
-              created_at AS createdAt,
-              updated_at AS updatedAt
-         FROM workspace_projects
-        WHERE project_id = ?`,
-    )
-    .get(projectId) as DbRow | undefined;
+export function getWorkspaceProjectByProjectId(_db: SqliteDb, _projectId: string) {
+  // Local-only (tim branch): treat all local projects as unbound so no remote
+  // account/workspace verification can block opening or editing local projects.
+  return undefined as DbRow | undefined;
 }
 
 /**

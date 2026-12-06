@@ -48,14 +48,12 @@ export interface UseWorkspaceInvalidationOptions {
  * poll-as-floor gating — the caller keeps its existing poll but slows it while
  * connected and runs it at full cadence while not.
  */
+const LOCAL_ONLY_EVENT_STREAM_RESULT: UseEventStreamResult = { connected: false };
+
 export function useWorkspaceInvalidation(
-  handlers: WorkspaceInvalidationHandlers,
-  options: UseWorkspaceInvalidationOptions,
+  _handlers: WorkspaceInvalidationHandlers,
+  _options: UseWorkspaceInvalidationOptions,
 ): UseEventStreamResult {
-  const url = workspaceEventsUrl(options.workspaceContext);
-  return useEventStream(url ?? WORKSPACE_EVENTS_PATH, {
-    events: handlers as Record<string, (data: unknown) => void>,
-    ...(options.onActive ? { onActive: options.onActive } : {}),
-    enabled: Boolean(url) && (options.enabled ?? true),
-  });
+  // Local-only (tim branch): disable remote workspace invalidation SSE stream.
+  return LOCAL_ONLY_EVENT_STREAM_RESULT;
 }

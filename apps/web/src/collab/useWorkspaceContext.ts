@@ -420,20 +420,13 @@ export function workspaceContextReadWitnessFromState(
  * routes independently re-authorize the claimed pair in the daemon.
  */
 export async function resolveCurrentWorkspaceContextReadWitness(
-  options: { fresh?: boolean } = {},
+  _options: { fresh?: boolean } = {},
 ): Promise<CurrentWorkspaceContextReadWitness> {
-  const requestToken = workspaceContextRequestToken;
-  const accountGeneration = currentWorkspaceAccountGeneration();
-  const directory = await readWorkspaceDirectoryForCurrentGeneration(options);
-  const selected = chooseWorkspaceForTab(
-    directory.items ?? [],
-    directory.activeWorkspaceId,
-  );
-  const context = selected ? workspaceContextFromDirectoryItem(selected) : null;
+  // Local-only (tim branch): never query remote workspace directory.
   return createCurrentWorkspaceContextReadWitness(
-    context,
-    requestToken,
-    accountGeneration,
+    null,
+    workspaceContextRequestToken,
+    currentWorkspaceAccountGeneration(),
   );
 }
 
@@ -653,7 +646,21 @@ export function lastResolvedTeamProjects(
   return identity ? cachedTeamProjects.get(identity) ?? null : null;
 }
 
+const LOCAL_ONLY_WORKSPACE_CONTEXT_STATE: WorkspaceContextState = {
+  context: null,
+  accountGeneration: 0,
+  resourceReadIdentity: null,
+  loading: false,
+  identityChangePending: false,
+  failure: 'unsupported',
+};
+
 export function useWorkspaceContext(): WorkspaceContextState {
+  // Local-only (tim branch): disable remote workspace/account context polling.
+  return LOCAL_ONLY_WORKSPACE_CONTEXT_STATE;
+}
+
+function _unusedUseWorkspaceContext(): WorkspaceContextState {
   const [state, setState] = useState<WorkspaceContextState>(() => ({
     context: cachedWorkspaceContext,
     resourceReadIdentity:
@@ -1399,6 +1406,13 @@ export interface WorkspaceBillingScopeInput {
 }
 
 export function useWorkspaceBillingResponse(
+  _explicitScope?: WorkspaceBillingScopeInput,
+): WorkspaceBillingResponse | null {
+  // Local-only (tim branch): disable remote workspace billing polling.
+  return null;
+}
+
+function _unusedUseWorkspaceBillingResponse(
   explicitScope?: WorkspaceBillingScopeInput,
 ): WorkspaceBillingResponse | null {
   const ambient = useWorkspaceContext();
@@ -1946,6 +1960,10 @@ export function workspaceBillingSummaryForContext(
  * `workspaceBillingSummaryForContext` for the partition rule.
  */
 export function useWorkspaceBilling(): WorkspaceBillingSummary | null {
+  return null;
+}
+
+function _unusedUseWorkspaceBilling(): WorkspaceBillingSummary | null {
   const { context } = useWorkspaceContext();
   const response = useWorkspaceBillingResponse();
   return workspaceBillingSummaryForContext(response, context);
@@ -2242,7 +2260,20 @@ export function notifyTeamProjectsChanged(
   }
 }
 
+const LOCAL_ONLY_TEAM_PROJECTS_RELOAD = () => {};
+const LOCAL_ONLY_TEAM_PROJECTS_STATE: TeamProjectsState = {
+  projects: [],
+  error: undefined,
+  loading: false,
+  reload: LOCAL_ONLY_TEAM_PROJECTS_RELOAD,
+};
+
 export function useTeamProjects(): TeamProjectsState {
+  // Local-only (tim branch): disable remote team project catalog polling.
+  return LOCAL_ONLY_TEAM_PROJECTS_STATE;
+}
+
+function _unusedUseTeamProjects(): TeamProjectsState {
   const workspaceState = useWorkspaceContext();
   const {
     context: workspaceContext,
