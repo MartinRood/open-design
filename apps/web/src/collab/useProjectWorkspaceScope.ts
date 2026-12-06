@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSameWorkspacePrincipal } from '@open-design/contracts';
 import type {
   ProjectVisibility,
@@ -366,21 +366,27 @@ export async function resolveProjectWorkspaceContext(
  * Project detail scope is pinned by the daemon's workspace_projects row, not
  * by whichever workspace happens to be active in the navigation rail.
  */
-const LOCAL_ONLY_PROJECT_WORKSPACE_SCOPE_STATE: ProjectWorkspaceScopeState = {
-  loading: false,
-  scope: null,
-  failure: 'unsupported',
-};
-
 export function useProjectWorkspaceScope(
-  _projectId: string,
+  projectId: string,
   _callerWorkspaceContext: WorkspaceCollabContext | null = null,
   _persistedProjectWorkspaceId?: string | null,
   _initialScope?: ProjectWorkspaceScope | null,
   _enabled = true,
 ): ProjectWorkspaceScopeState {
-  // Local-only (tim branch): disable remote project workspace scope checks.
-  return LOCAL_ONLY_PROJECT_WORKSPACE_SCOPE_STATE;
+  // Local-only (tim branch): resolve every project immediately as an unbound
+  // local project so projectResourceAuthority === 'local' and file previews/edits work.
+  return useMemo<ProjectWorkspaceScopeState>(
+    () => ({
+      loading: false,
+      scope: {
+        kind: 'unbound',
+        projectId,
+        workspaceId: null,
+        context: null,
+      },
+    }),
+    [projectId],
+  );
 }
 
 function _unusedUseProjectWorkspaceScope(
