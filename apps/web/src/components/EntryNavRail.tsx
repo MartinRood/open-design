@@ -1377,133 +1377,16 @@ export function EntryTopRightCluster({
   // an update reminder parked in a hidden column is no reminder.
   const accountInRail = Boolean(context && accountHost);
   const updaterInRail = accountInRail && !railAutoCollapsed;
-  const clusterVisible = Boolean(leadingSlot || inviteSlot || context || updaterControlVisible);
+  // Local-only (tim branch): campaign badges, GitHub star chip, and Upgrade/quota
+  // popover are hidden from the top-right chrome cluster.
+  const clusterVisible = Boolean(inviteSlot || updaterControlVisible);
   const updaterHostVisible = !updaterInRail && Boolean(context || updaterControlVisible);
 
   return (
     <>
       {createPortal(
         <div className={clusterVisible ? 'entry-top-right-cluster' : undefined}>
-          {leadingSlot}
-          {/* GitHub star chip: its own option in the cluster, right after the
-              campaign badge (per product) — it used to live in the account
-              menu's social row. */}
-          {clusterVisible ? (
-            <a
-              className="entry-top-right-github"
-              href={REPO_URL}
-              {...externalLinkProps}
-              aria-label={`GitHub · ${githubStars == null ? GITHUB_STARS_FALLBACK_LABEL : formatStars(githubStars)} stars`}
-              title={`GitHub · ${githubStars == null ? GITHUB_STARS_FALLBACK_LABEL : formatStars(githubStars)} stars`}
-              data-testid="entry-top-right-github"
-              onClick={() => trackAccountAction('github')}
-            >
-              {/* 15, not the wordmark's 14: the octocat only fills 81% of its
-                  24-unit viewBox while the plan wordmark fills 90% of its own, so
-                  equal box heights drew an optically smaller mark. 15 puts the
-                  two drawn glyphs on the same ~12.5px height. */}
-              <Icon name="github-filled" size={15} />
-              <span>{githubStars == null ? GITHUB_STARS_FALLBACK_LABEL : formatStars(githubStars)}</span>
-            </a>
-          ) : null}
           {inviteSlot}
-          {/* The capsule holds the credits segment alone — the avatar moved
-              to the rail, and with it the account menu's hover region. The
-              anchor around it owns the hover region for the billing panel
-              below: the panel is a DOM child, so crossing from the pill into
-              it never leaves the anchor and never arms the close. */}
-          {context && showCreditsPill ? (
-            <div
-              ref={creditsAnchorRef}
-              className="entry-top-right-credits-anchor"
-              onPointerEnter={openCreditsPanel}
-              onPointerLeave={scheduleCreditsPanelClose}
-              onFocus={openCreditsPanel}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) scheduleCreditsPanelClose();
-              }}
-            >
-              <div
-                className={`entry-top-right-account-pill${showUpgradePill ? ' entry-top-right-account-pill--upgrade' : ''}${quotaView.sharedBilling ? ` ${styles.sharedQuotaPill}` : ''}`}
-              >
-                <button
-                  type="button"
-                  className="entry-top-right-credits"
-                  data-testid="entry-top-right-credits"
-                  aria-haspopup="dialog"
-                  aria-busy={!quotaView.planKnown || undefined}
-                  aria-expanded={creditsPanelOpen}
-                  aria-controls={creditsPanelOpen ? creditsPanelId : undefined}
-                  aria-label={showUpgradePill ? t('entry.creditsUpgrade') : t('entry.credits')}
-                  onClick={() => {
-                    // Clicking, hovering or focusing opens the quota panel.
-                    trackAccountAction('credits');
-                    openCreditsPanel();
-                  }}
-                >
-                  {!quotaView.planKnown ? (
-                    <span className={styles.planLoading} aria-label={t('common.loading')} />
-                  ) : showUpgradePill ? (
-                    /* Owner's Free plan: the pill stops reporting a balance that is only
-                       ever 0.00 and sells the upgrade instead — spark mark plus
-                       the same 升级 / Upgrade label the billing card uses, on
-                       the green ground the wrapper paints. */
-                    <>
-                      <UpgradeSparkMark />
-                      {t('entry.creditsUpgrade')}
-                    </>
-                  ) : (
-                    <>
-                      {/* Leads with the workspace's plan wordmark (plus / pro /
-                          max / team) rather than a generic charge glyph, so the
-                          chip names the membership it belongs to. The battery
-                          icon stays as the fallback for the rare tier string no
-                          wordmark matches — without it the chip would be a
-                          bare, unlabelled number. */}
-                      {/* The mark alone, at the design's 16px. The balance
-                          moved off the capsule entirely (design + its
-                          electron-panel.png): the number lives in the card the
-                          capsule opens. The battery glyph stays as the
-                          fallback for a tier string no wordmark matches —
-                          without it the capsule would be empty. */}
-                      {planTier ? (
-                        <PlanWordmark tier={planTier} height={16} variant={quotaView.sharedBilling ? 'seats-phase1' : undefined} />
-                      ) : (
-                        <RemixIcon name="battery-charge-line" size={16} />
-                      )}
-                    </>
-                  )}
-                </button>
-              </div>
-              {/* #5517 billing card, relocated: plan (+badge) + 升级 CTA + USD
-                  balance, hanging under the pill it describes. The balance row
-                  links out to B's console. It receives only an explicitly
-                  scoped money value; raw credits are never formatted as
-                  dollars here. */}
-              {creditsPanelOpen ? (
-                <div
-                  id={creditsPanelId}
-                  role="dialog"
-                  aria-label={t('entry.credits')}
-                  className={`entry-top-right-credits-panel ${planCardStyles.panel}`}
-                  data-testid="entry-top-right-credits-panel"
-                >
-                  <WorkspaceQuotaPopover
-                    view={quotaView}
-                    context={context}
-                    profile={workspaceQuotaStatus?.profile ?? priorityAnnouncementAmrProfile}
-                    consoleOrigin={workspaceQuotaStatus?.consoleOrigin}
-                    badgeTier={planTier}
-                    planLabel={tierLabel}
-                    onNavigate={(action) => {
-                      trackAccountAction(action);
-                      setCreditsPanelOpen(false);
-                    }}
-                  />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
           {/* Update-ready rocket, top-right home: signed-out shells, the
               project route, and a narrow window whose rail is auto-collapsed
               keep it here. Otherwise it rides the account row — see the dock
@@ -1897,7 +1780,15 @@ function XMark({ size }: { size: number }) {
  * `aria-label` and rides the shared `.od-tooltip` layer on hover, so the icon
  * still explains itself without a label beside it.
  */
-function RailSocialRow({
+function RailSocialRow(_props: {
+  page: TrackingWorkspacePage;
+  dimensions: ReturnType<typeof workspaceAnalyticsDimensions>;
+}) {
+  // Local-only (tim branch): hide Discord / X / Mail community promo links.
+  return null;
+}
+
+function _UnusedRailSocialRow({
   page,
   dimensions,
 }: {
