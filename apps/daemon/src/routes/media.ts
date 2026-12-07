@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import { parseStockSearchRequest, type StockSearchRequest } from '@open-design/contracts';
 import { resolveProjectWritePath, validateProjectPath } from '../projects.js';
 import { stockSearch, StockSearchServiceError, StockSearchInputError } from '../media/stock-search.js';
@@ -872,6 +873,140 @@ export function registerMediaRoutes(app: Express, ctx: RegisterMediaRoutesDeps) 
       res
         .status(status)
         .json({ error: String(err && err.message ? err.message : err) });
+    }
+  });
+
+  app.post('/api/media/config/test', async (req, res) => {
+    if (!isLocalSameOrigin(req, getResolvedPort())) {
+      return res.status(403).json({ ok: false, error: 'cross-origin request rejected' });
+    }
+    const providerId = typeof req.body?.providerId === 'string' ? req.body.providerId.trim() : '';
+    if (!providerId) {
+      return res.status(400).json({ ok: false, error: 'providerId is required' });
+    }
+    const startedAt = Date.now();
+    try {
+      // If the caller sent current form values, persist them for this provider first
+      // so the probe always tests what is on screen (preserving saved apiKey when blank).
+      const draftApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
+      const draftBaseUrl = typeof req.body?.baseUrl === 'string' ? req.body.baseUrl.trim() : undefined;
+      const draftModel = typeof req.body?.model === 'string' ? req.body.model.trim() : undefined;
+      if (draftApiKey || draftBaseUrl !== undefined || draftModel !== undefined) {
+        const patch: Record<string, string> = {};
+        if (draftApiKey) patch.apiKey = draftApiKey;
+        if (draftBaseUrl !== undefined) patch.baseUrl = draftBaseUrl;
+        if (draftModel !== undefined) patch.model = draftModel;
+        await writeConfig(PROJECT_ROOT, { providers: { [providerId]: patch } });
+      }
+
+      if (providerId === 'tavily') {
+        const masked = await readMaskedConfig(PROJECT_ROOT);
+        const tavilyEntry = masked?.providers?.tavily;
+        if (!tavilyEntry?.configured) {
+          return res.json({
+            ok: false,
+            providerId,
+            elapsedMs: Date.now() - startedAt,
+            error: 'Tavily API key is not configured',
+          });
+        }
+        return res.json({
+          ok: true,
+          providerId,
+          elapsedMs: Date.now() - startedAt,
+          detail: 'Tavily API key configured',
+        });
+      }
+
+      let surface: 'image' | 'audio' | 'video' | null = null;
+      let model = '';
+      let audioKind: 'tts' | 'sfx' | 'music' | undefined;
+
+      if (providerId === 'custom-image') {
+        surface = 'image';
+        model = 'custom-image';
+      } else {
+        const imgModel = (IMAGE_MODELS as Array<{ id: string; provider: string }>).find(
+          (m) => m.provider === providerId,
+        );
+        if (imgModel) {
+          surface = 'image';
+          model = imgModel.id;
+        } else {
+          for (const kind of ['tts', 'sfx', 'music'] as const) {
+            const list = (AUDIO_MODELS_BY_KIND as Record<string, Array<{ id: string; provider: string }>>)[kind] ?? [];
+            const found = list.find((m) => m.provider === providerId);
+            if (found) {
+              surface = 'audio';
+              model = found.id;
+              audioKind = kind;
+              break;
+            }
+          }
+          if (!surface) {
+            const vidModel = (VIDEO_MODELS as Array<{ id: string; provider: string }>).find(
+              (m) => m.provider === providerId,
+            );
+            if (vidModel) {
+              surface = 'video';
+              model = vidModel.id;
+            }
+          }
+        }
+      }
+
+      if (!surface || !model) {
+        return res.status(400).json({
+          ok: false,
+          providerId,
+          elapsedMs: Date.now() - startedAt,
+          error: `No testable media model found for provider "${providerId}"`,
+        });
+      }
+
+      const tmpRoot = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'od-media-test-'));
+      try {
+        const result = await generateMedia({
+          projectRoot: PROJECT_ROOT,
+          projectsRoot: tmpRoot,
+          projectId: 'probe',
+          surface,
+          model,
+          ...(audioKind ? { audioKind } : {}),
+          prompt: 'a minimal clean blue circle on a plain white background',
+          aspect: '1:1',
+          duration: 2,
+          length: 4,
+        });
+        const elapsedMs = Date.now() - startedAt;
+        if (result.usedStubFallback || result.providerError) {
+          return res.json({
+            ok: false,
+            providerId,
+            model: result.model,
+            elapsedMs,
+            error: result.providerError || result.providerNote || 'Provider returned fallback stub instead of real media',
+          });
+        }
+        return res.json({
+          ok: true,
+          providerId,
+          model: result.model,
+          mime: result.mime,
+          sizeBytes: result.size,
+          providerNote: result.providerNote,
+          elapsedMs,
+        });
+      } finally {
+        await fs.promises.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+      }
+    } catch (err: any) {
+      return res.json({
+        ok: false,
+        providerId,
+        elapsedMs: Date.now() - startedAt,
+        error: String(err && err.message ? err.message : err),
+      });
     }
   });
 

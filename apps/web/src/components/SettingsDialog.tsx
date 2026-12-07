@@ -4540,43 +4540,7 @@ export function SettingsDialog({
                 </button>
               </div>
               </div>
-              {cfg.mode === 'daemon' && !amrCardSignedIn ? (
-                // Only prompt to sign into OpenDesign Cloud when NOT already
-                // signed in — the AMR/vela session IS the cloud identity (one
-                // session drives both), so a logged-in user has nothing to do
-                // here and the callout was showing spuriously.
-                <div className="settings-cloud-signin-callout">
-                  <div>
-                    <strong className="settings-cloud-signin-callout__title">
-                      <span className="settings-cloud-signin-callout__title-icon" aria-hidden>
-                        <Icon name="sparkles" size={12} />
-                      </span>
-                      {t('entry.cloudCreditsTitle')}
-                    </strong>
-                    <p>{t('entry.cloudCreditsBody')}</p>
-                  </div>
-                  {/* Same device-auth flow as the 授权 button on the OpenDesign
-                      agent card below — the AMR/vela session IS the cloud
-                      identity, so signing in here is that one flow. This used to
-                      navigate to onboarding, which walked the user through the
-                      whole first-run tour to reach the same authorization. */}
-                  <AmrLoginPill
-                    className="settings-cloud-signin-callout__button"
-                    hideSignedOutStatus
-                    hideSignedInStatus
-                    initialStatus={amrCardStatus}
-                    skipInitialRefresh
-                    signInLabel={t('entry.cloudCreditsCta')}
-                    signInIcon="log-in"
-                    revealPendingCancelAction
-                    amrEntrySourceDetail="settings_cloud_callout"
-                    metricsConsent={cfg.telemetry?.metrics === true}
-                    installationId={cfg.installationId}
-                    onStatusChange={setAmrCardStatus}
-                    onSignedOut={onAmrSignedOut}
-                  />
-                </div>
-              ) : null}
+              {/* Local-only (tim branch): hide settings-cloud-signin-callout ("免费邀请同事 / 注册登录"). */}
               {cfg.mode === 'api' ? (
                 <div
                   className="protocol-chips protocol-chips--providers"
@@ -7903,6 +7867,66 @@ function MediaProvidersSection({
   const activeClearable = Boolean(activeEntry && isStoredMediaProviderEntryPresent(activeEntry));
   const activeApiKeyVisible = activeProvider ? visibleApiKeys.has(activeProvider.id) : false;
   const activeRequiresCredentials = activeProvider?.credentialsRequired !== false;
+  const [providerTest, setProviderTest] = useState<{
+    providerId: string;
+    status: 'testing' | 'ok' | 'error';
+    message: string;
+  } | null>(null);
+  const activeTest = activeProvider && providerTest?.providerId === activeProvider.id
+    ? providerTest
+    : null;
+  const handleTestProvider = async () => {
+    if (!activeProvider || !activeEntry || activeTest?.status === 'testing') return;
+    setProviderTest({
+      providerId: activeProvider.id,
+      status: 'testing',
+      message: '正在测试生成请求，请稍候…',
+    });
+    try {
+      const resp = await fetch('/api/media/config/test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          providerId: activeProvider.id,
+          apiKey: activeEntry.apiKey,
+          baseUrl: activeEntry.baseUrl,
+          model: activeEntry.model ?? '',
+        }),
+      });
+      const data = await resp.json().catch(() => ({})) as {
+        ok?: boolean;
+        elapsedMs?: number;
+        model?: string;
+        sizeBytes?: number;
+        detail?: string;
+        error?: string;
+      };
+      const secs = typeof data.elapsedMs === 'number' ? `${(data.elapsedMs / 1000).toFixed(1)}s` : '';
+      if (resp.ok && data.ok) {
+        const sizeLabel = typeof data.sizeBytes === 'number' && data.sizeBytes > 0
+          ? `${Math.max(1, Math.round(data.sizeBytes / 1024))} KB`
+          : data.detail ?? '';
+        const modelLabel = activeEntry.model?.trim() || data.model || activeProvider.id;
+        setProviderTest({
+          providerId: activeProvider.id,
+          status: 'ok',
+          message: `测试成功（${[modelLabel, secs, sizeLabel].filter(Boolean).join(' · ')}）`,
+        });
+      } else {
+        setProviderTest({
+          providerId: activeProvider.id,
+          status: 'error',
+          message: `测试失败：${data.error || `HTTP ${resp.status}`}`,
+        });
+      }
+    } catch (err) {
+      setProviderTest({
+        providerId: activeProvider.id,
+        status: 'error',
+        message: `测试失败：${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  };
 
   return (
     <section className="settings-section">
@@ -8032,7 +8056,23 @@ function MediaProvidersSection({
           {activeRequiresCredentials ? (
             <div className="media-provider-detail-grid">
               <label className="media-provider-detail-field">
-                <span>{t('settings.mediaProviderApiKey')}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span>{t('settings.mediaProviderApiKey')}</span>
+                  {activeIsSavedState ? (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: '#15803d',
+                        background: 'rgba(22, 163, 74, 0.1)',
+                        borderRadius: 999,
+                        padding: '1px 8px',
+                      }}
+                    >
+                      已保存{activeEntry.apiKeyTail ? ` (••••${activeEntry.apiKeyTail})` : ''}
+                    </span>
+                  ) : null}
+                </span>
                 <div className="media-provider-secret-field">
                   <input
                     type={activeApiKeyVisible ? 'text' : 'password'}
@@ -8120,12 +8160,22 @@ function MediaProvidersSection({
             ) : null}
           </div>
           <div className="media-provider-detail-actions">
-            <span className="hint">{t('settings.mediaProviderSaveHint')}</span>
-            <button
-              type="button"
-              className="ghost"
-              disabled={!activeClearable}
-              onClick={() => {
+            <span className="hint">修改后自动保存</span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="ghost"
+                data-testid="media-provider-test-button"
+                disabled={activeTest?.status === 'testing' || (activeRequiresCredentials && !activeClearable)}
+                onClick={() => { void handleTestProvider(); }}
+              >
+                {activeTest?.status === 'testing' ? '测试中…' : '测试连接'}
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                disabled={!activeClearable}
+                onClick={() => {
                 trackSettingsMediaProvidersClick(analytics.track, {
                   page_name: 'settings',
                   area: 'media_providers',
@@ -8158,11 +8208,41 @@ function MediaProvidersSection({
                   apiKeyConfigured: false,
                   apiKeyTail: '',
                 });
+                setProviderTest(null);
               }}
             >
               {t('settings.mediaProviderClear')}
             </button>
+            </div>
           </div>
+          {activeTest ? (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="media-provider-test-result"
+              style={{
+                marginTop: 10,
+                padding: '8px 12px',
+                borderRadius: 8,
+                fontSize: 12,
+                lineHeight: 1.5,
+                wordBreak: 'break-word',
+                color: activeTest.status === 'ok'
+                  ? '#15803d'
+                  : activeTest.status === 'error'
+                    ? '#b91c1c'
+                    : 'var(--text-secondary, #52525b)',
+                background: activeTest.status === 'ok'
+                  ? 'rgba(22, 163, 74, 0.08)'
+                  : activeTest.status === 'error'
+                    ? 'rgba(220, 38, 38, 0.08)'
+                    : 'rgba(113, 113, 122, 0.08)',
+              }}
+            >
+              {activeTest.status === 'ok' ? '✓ ' : activeTest.status === 'error' ? '✗ ' : '… '}
+              {activeTest.message}
+            </div>
+          ) : null}
         </article>
       ) : null}
       {comingSoonProviders.length > 0 ? (
