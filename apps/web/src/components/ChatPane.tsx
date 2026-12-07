@@ -4583,18 +4583,11 @@ export function ChatPane({
                   }}
                   highlightedUserMessageId={chatRailHighlightedMessageId}
                 />
-                {frozenConcurrencyCardAudience ? (
-                  <UpgradeCard balanceUsd={0} concurrencyAudience={frozenConcurrencyCardAudience}
-                    onUpgrade={onAmrConcurrencyUpgrade} />
-                ) : displayError ? (
+                {displayError ? (
                   /*
-                   * 报错卡(稿子组件 19)。终于接回产品 —— 之前 `RunErrorCard` 抽出来了
-                   * 却只有验收陈列页在用,产品这一格仍是 `UserActionCard`:
-                   * 说明被藏在折叠里,而稿子的 `errb` 是**一句话直接可见**。
-                   *
-                   * 卡上再没有第二层:标题 + 一句人话 + 一排动作,到此为止。
-                   * 曾经挂在这里的「错误详情」折叠(诊断原文)已经整块下线
-                   * (用户 2026-08-27);要原始日志走那一排里的〔导出日志〕。
+                   * 报错卡(稿子组件 19)。Local-only (tim branch): remove commercial
+                   * "Contact us" and "Switch to OpenDesign Cloud" CTAs and UpgradeCard,
+                   * keeping Export logs + local Retry.
                    */
                   <RunErrorCard
                     dataKind="run-recovery"
@@ -4602,20 +4595,8 @@ export function ChatPane({
                     description={displayError}
                     actions={(
                       <>
-                        {/* OPEND-2807: two standing actions and one runtime action. */}
-                        <RunErrorCardAction
-                          type="button"
-                          className="od-tooltip"
-                          variant="secondary"
-                          data-testid="chat-error-contact-support"
-                          data-tooltip={t('chat.runError.contactSupportCta')}
-                          onClick={() => setSupportDialogOpen(true)}
-                        >
-                          <Icon name="headset" size={11} />
-                          {t('chat.runError.contactSupportCta')}
-                        </RunErrorCardAction>
                         <ExportLogsAction />
-                        {showCloudRetry && retryAssistant && onRetry ? (
+                        {retryAssistant && onRetry ? (
                           <RunErrorCardAction
                             type="button"
                             variant="primary"
@@ -4630,62 +4611,8 @@ export function ChatPane({
                             {t(retryLabelKey)}
                           </RunErrorCardAction>
                         ) : null}
-                        {showCloudSwitchCta ? (
-                          <RunErrorCardAction
-                            type="button"
-                            variant="primary"
-                            data-testid="chat-error-switch-to-cloud"
-                            // `handleSwitchToAmrAndRetry` 头一行就是同一道门控;
-                            // 挡住时这颗按钮点下去连设置面板都不会开。
-                            disabled={recoveryActionsDisabled}
-                            onClick={() => {
-                              trackRunFailedToastGoAmrClick(analytics.track, {
-                                page_name: 'chat_panel',
-                                area: 'chat_panel',
-                                element: 'go_amr',
-                              });
-                              recordAmrEntry(
-                                analytics.track,
-                                'chat_error_switch_retry_card',
-                                new Date(),
-                                { metricsConsent: config?.telemetry?.metrics === true },
-                              );
-                              if (retryAssistant && onSwitchToAmrAndRetry) {
-                                trackRecoveryClick(retryAssistant, 'switch_runtime_retry', {
-                                  agentProviderId: 'amr',
-                                  modelId: config?.agentModels?.amr?.model?.trim() || 'default',
-                                });
-                                onSwitchToAmrAndRetry(retryAssistant);
-                              } else {
-                                onOpenAmrSettings?.();
-                              }
-                            }}
-                          >
-                            {t('chat.amrCard.switchCta')}
-                          </RunErrorCardAction>
-                        ) : null}
                       </>
                     )}
-                  />
-                ) : null}
-                {/*
-                  * 升级卡(交付稿第 75 / 76 格)。**流水里的一张卡,不是弹窗** ——
-                  * 产品 2026-08-26 裁决「告警可继续的不弹窗,只有卡片;余额不足再弹窗」。
-                  * 不挡发送(D4)。和 `PlanPill` 不同:那枚是钉在 composer 上方的,
-                  * 这张在流水里随内容滚。
-                  *
-                  * ⚠️ **这里画的只剩「没有轮次可锚」那一档。** T61 之后,有主的读数
-                  * 由锚点那一轮自己画(`ChatRows` 的 `lowBalanceTurnCards`)——
-                  * 卡是「那一轮为什么停」的凭据,不能钉在流水末尾跟着新一轮往下跑。
-                  * 剩在这儿的是拦截档:那一轮已经被 `retractPaintedTurn` 收回,
-                  * 没有 run 也就没有轮次,读数不摆在末尾就彻底没地方说了。
-                  */}
-                {tailAmrBalanceCardUsd != null ? (
-                  <UpgradeCard
-                    balanceUsd={tailAmrBalanceCardUsd}
-                    onUpgrade={
-                      onAmrBalanceUpgrade ?? (() => openAmrPlans('chat_upgrade_card'))
-                    }
                   />
                 ) : null}
                 {/*

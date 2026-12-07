@@ -698,8 +698,53 @@ export function registerMediaRoutes(app: Express, ctx: RegisterMediaRoutesDeps) 
         if (!await ctx.authorizeProjectToolRequest(res, projectId, { mode: 'read' }, grant.runId)) return;
       } else if (!await ctx.authorizeProjectRequest(req, res, projectId, { mode: 'read' })) return;
       try {
-        const workspaceId = getWorkspaceProjectByProjectId(db, projectId)?.workspaceId?.trim() || undefined;
-        const { image, video } = await fetchVelaMediaCatalogue({ workspaceId });
+        // Local-only (tim branch): surface configured local/BYOK media providers
+        // (such as custom-image) instead of querying OpenDesign Vela Cloud.
+        const masked = await readMaskedConfig(PROJECT_ROOT);
+        const configuredProviders = masked?.providers ?? {};
+        const image: NonNullable<CloudVideoModelsResponse['image']> = [];
+        const video: CloudVideoModelsResponse['video'] = [];
+
+        const customImageCfg = configuredProviders['custom-image'];
+        if (customImageCfg && (customImageCfg.configured || customImageCfg.baseUrl)) {
+          image.push({
+            id: 'custom-image',
+            label: customImageCfg.model || 'custom-image',
+            hint: 'Custom · Local OpenAI-compatible image endpoint',
+            provider: 'custom-image',
+            caps: ['t2i', 'i2i'],
+            default: true,
+          });
+        }
+
+        for (const m of IMAGE_MODELS as Array<{ id: string; label: string; hint: string; provider: string; caps: string[] }>) {
+          if (m.provider === 'vela' || m.provider === 'custom-image') continue;
+          if (configuredProviders[m.provider]?.configured) {
+            image.push({
+              id: m.id,
+              label: m.label,
+              hint: m.hint,
+              provider: m.provider,
+              caps: m.caps,
+              ...(image.length === 0 ? { default: true } : {}),
+            });
+          }
+        }
+
+        for (const m of VIDEO_MODELS as Array<{ id: string; label: string; hint: string; provider: string; caps: string[] }>) {
+          if (m.provider === 'vela') continue;
+          if (configuredProviders[m.provider]?.configured) {
+            video.push({
+              id: m.id,
+              label: m.label,
+              hint: m.hint,
+              provider: m.provider,
+              caps: m.caps,
+              ...(video.length === 0 ? { default: true } : {}),
+            });
+          }
+        }
+
         const catalogue: CloudVideoModelsResponse = {
           video,
           image,
@@ -707,7 +752,7 @@ export function registerMediaRoutes(app: Express, ctx: RegisterMediaRoutesDeps) 
         };
         return res.json(catalogue);
       } catch {
-        return sendApiError(res, 503, 'MEDIA_CATALOG_UNAVAILABLE', 'Cloud media availability could not be verified; do not infer availability from the static catalogue.');
+        return sendApiError(res, 503, 'MEDIA_CATALOG_UNAVAILABLE', 'Local media configuration could not be read.');
       }
     }
     res.json({
