@@ -446,7 +446,7 @@ export async function writeConfig(projectRoot: string, body: unknown) {
       typeof entry.apiKey === 'string' && entry.apiKey.trim()
         ? entry.apiKey.trim()
         : '';
-    const preserveApiKey = entry.preserveApiKey === true;
+    const preserveApiKey = entry.preserveApiKey === true || !incomingApiKey;
     const priorApiKey =
       typeof prior[id]?.apiKey === 'string' && prior[id].apiKey.trim()
         ? prior[id].apiKey.trim()

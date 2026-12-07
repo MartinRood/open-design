@@ -886,17 +886,32 @@ export function registerMediaRoutes(app: Express, ctx: RegisterMediaRoutesDeps) 
     }
     const startedAt = Date.now();
     try {
-      // If the caller sent current form values, persist them for this provider first
-      // so the probe always tests what is on screen (preserving saved apiKey when blank).
+      // If the caller sent current form values, merge them into the existing stored
+      // config for this provider WITHOUT wiping other providers or an already-saved
+      // apiKey when the password input is left blank.
       const draftApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
       const draftBaseUrl = typeof req.body?.baseUrl === 'string' ? req.body.baseUrl.trim() : undefined;
       const draftModel = typeof req.body?.model === 'string' ? req.body.model.trim() : undefined;
       if (draftApiKey || draftBaseUrl !== undefined || draftModel !== undefined) {
-        const patch: Record<string, string> = {};
-        if (draftApiKey) patch.apiKey = draftApiKey;
-        if (draftBaseUrl !== undefined) patch.baseUrl = draftBaseUrl;
-        if (draftModel !== undefined) patch.model = draftModel;
-        await writeConfig(PROJECT_ROOT, { providers: { [providerId]: patch } });
+        const currentMasked = await readMaskedConfig(PROJECT_ROOT);
+        const mergedProviders: Record<string, Record<string, unknown>> = {};
+        for (const [id, rawEntry] of Object.entries(currentMasked?.providers ?? {})) {
+          const entry = rawEntry as { configured?: boolean; baseUrl?: string; model?: string } | undefined;
+          if (!entry || (!entry.configured && !entry.baseUrl && !entry.model)) continue;
+          mergedProviders[id] = {
+            preserveApiKey: true,
+            ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}),
+            ...(entry.model ? { model: entry.model } : {}),
+          };
+        }
+        const existingTarget = mergedProviders[providerId] ?? {};
+        mergedProviders[providerId] = {
+          ...existingTarget,
+          ...(draftApiKey ? { apiKey: draftApiKey } : { preserveApiKey: true }),
+          ...(draftBaseUrl !== undefined ? { baseUrl: draftBaseUrl } : {}),
+          ...(draftModel !== undefined ? { model: draftModel } : {}),
+        };
+        await writeConfig(PROJECT_ROOT, { providers: mergedProviders });
       }
 
       if (providerId === 'tavily') {
